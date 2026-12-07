@@ -48,11 +48,6 @@ Tabs:
 - **Model performance**: ROC curves, model comparison and error categories.
 - **How it works**: the method and the usage policy.
 
-## Deploy on Vercel
-
-1. Go to vercel.com → **Add New → Project** → import this GitHub repo.
-2. Set **Root Directory** to `web`. Framework preset: **Other**. Leave the build command empty.
-3. Click **Deploy**.
 
 ## Usage policy (summary)
 Emergency response only. Monitoring protests, profiling individuals and any automated action without a human are prohibited. Full policy: `reports/Usage_Policy.md`.
