@@ -1,0 +1,13 @@
+type,category,count
+FN,News report with uncommon vocabulary,41
+FN,Rare disaster vocabulary / possible label noise,30
+FN,Real event described casually/figuratively,10
+FN,Too short / little context,7
+FN,"First-hand report, informal wording",6
+FN,Historical disaster reference,1
+FP,News about non-emergency / ambiguous headline,123
+FP,Disaster keyword out of context,96
+FP,Metaphor / figurative use,15
+FP,Historical / anniversary mention,10
+FP,Fiction / entertainment,4
+FP,Sarcasm / joke,4

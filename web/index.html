@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Disaster Tweet Triage · Emergency Response Cell</title>
+<meta name="description" content="Recall-first classifier that flags social-media posts about real emergencies for human verification.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚨</text></svg>">
+<style>
+:root{
+  --bg:#f6f7f9;--surface:#fff;--ink:#14181f;--ink2:#4a5361;--mute:#7b8494;--line:#e4e7ec;
+  --red:#d6362b;--red-bg:#fdecea;--green:#1a7f45;--green-bg:#e6f4ec;--amber:#b7791f;--amber-bg:#fdf3e1;
+  --accent:#d6362b;--radius:12px;--shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06)
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+a{color:var(--accent)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+header{background:var(--ink);color:#fff}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:18px;padding-bottom:0;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:38px;height:38px;border-radius:10px;background:var(--red);display:grid;place-items:center;font-size:20px}
+.brand h1{font-size:18px;margin:0;letter-spacing:-.01em}
+.brand p{margin:0;font-size:12.5px;color:#aab3c0}
+.pill{font-size:12px;padding:4px 10px;border-radius:999px;background:#2a313c;color:#d5dbe3}
+nav{display:flex;gap:4px;margin-top:14px;width:100%;overflow-x:auto}
+nav button{background:none;border:0;color:#aab3c0;font:600 14px inherit;padding:12px 14px;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
+nav button.on{color:#fff;border-bottom-color:var(--red)}
+main.wrap{padding-top:24px;padding-bottom:48px}
+.tab{display:none}.tab.on{display:block}
+.grid{display:grid;gap:18px}
+.g2{grid-template-columns:1.25fr 1fr}
+.g4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:900px){.g2,.g4{grid-template-columns:1fr 1fr}.g2{grid-template-columns:1fr}}
+@media(max-width:520px){.g4{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow)}
+.card h2{font-size:15px;margin:0 0 4px}
+.card .sub{color:var(--mute);font-size:13px;margin:0 0 14px}
+textarea,input[type=number],select{width:100%;font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none}
+textarea:focus,input:focus,select:focus{border-color:var(--ink2)}
+textarea{min-height:110px;resize:vertical}
+.btn{font:600 14px inherit;border-radius:10px;padding:9px 16px;border:1px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer}
+.btn.ghost{background:#fff;color:var(--ink);border-color:var(--line)}
+.btn.ghost:hover{border-color:var(--ink2)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.examples{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.chip{font-size:12.5px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;background:#fff;cursor:pointer;color:var(--ink2)}
+.chip:hover{border-color:var(--ink2)}
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+label.f{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);margin-bottom:6px}
+input[type=range]{width:100%;accent-color:var(--red)}
+.thr{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mute)}
+.verdict{border-radius:var(--radius);padding:18px;display:flex;gap:14px;align-items:center}
+.verdict.alert{background:var(--red-bg);color:var(--red)}
+.verdict.ok{background:var(--green-bg);color:var(--green)}
+.verdict .ic{font-size:28px}
+.verdict b{display:block;font-size:20px}
+.verdict span{font-size:13px;color:var(--ink2)}
+.gauge{position:relative;height:12px;background:#eef0f3;border-radius:6px;margin:18px 0 6px}
+.gauge i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--red);transition:width .25s}
+.gauge .m{position:absolute;top:-5px;width:2px;height:22px;background:var(--ink)}
+.gauge .m::after{content:attr(data-l);position:absolute;top:-18px;left:-14px;font-size:11px;color:var(--ink2);white-space:nowrap}
+.kv{display:flex;justify-content:space-between;font-size:13px;color:var(--ink2)}
+.sect{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;margin:18px 0 8px}
+code.cl{display:block;background:#f3f4f6;border-radius:8px;padding:8px 10px;font-size:13px;color:var(--ink2);word-break:break-word}
+.words{display:flex;flex-wrap:wrap;gap:6px}
+.w{font-size:12.5px;padding:3px 9px;border-radius:999px}
+.w.p{background:var(--red-bg);color:var(--red)}.w.n{background:var(--green-bg);color:var(--green)}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+.stat b{display:block;font-size:26px;letter-spacing:-.02em}
+.stat span{font-size:12.5px;color:var(--mute)}
+.stat.r b{color:var(--red)}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);font-weight:600;text-align:right;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{text-align:right;padding:7px 10px;border-bottom:1px solid #f0f2f5}
+th:first-child,td:first-child{text-align:left}
+tbody tr{cursor:pointer}tbody tr:hover{background:#fafbfc}
+tr.sel{background:var(--amber-bg)!important;font-weight:600}
+.note{border-radius:10px;padding:12px 14px;font-size:13.5px;margin-top:14px}
+.note.ok{background:var(--green-bg);color:#14532d}.note.bad{background:var(--red-bg);color:#7f1d1d}
+.drop{border:2px dashed var(--line);border-radius:var(--radius);padding:18px;text-align:center;color:var(--mute);font-size:13.5px;cursor:pointer}
+.drop.hover{border-color:var(--red);background:var(--red-bg)}
+.tag{font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px}
+.tag.a{background:var(--red-bg);color:var(--red)}.tag.o{background:#f0f2f5;color:var(--mute)}
+#bres td:last-child{text-align:left;max-width:640px}
+.bar2{display:grid;grid-template-columns:230px 1fr 40px;gap:10px;align-items:center;font-size:13px;margin:6px 0}
+.bar2 div{height:10px;border-radius:5px}
+.prose p,.prose li{color:var(--ink2)}
+.prose h3{font-size:15px;margin:18px 0 6px}
+.prose ol,.prose ul{padding-left:20px}
+img.roc{width:100%;border-radius:8px;border:1px solid var(--line)}
+footer{color:var(--mute);font-size:12.5px;text-align:center;padding:24px}
+.loading{padding:80px;text-align:center;color:var(--mute)}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand"><div class="logo">🚨</div><div><h1>Disaster Tweet Triage</h1><p>State Disaster Management Cell · decision-support tool</p></div></div>
+    <span class="pill" id="mpill">Loading model…</span>
+    <nav>
+      <button data-t="classify" class="on">Classify</button>
+      <button data-t="batch">Batch triage</button>
+      <button data-t="tune">Threshold &amp; capacity</button>
+      <button data-t="perf">Model performance</button>
+      <button data-t="about">How it works</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+<div id="loading" class="loading">Loading model…</div>
+
+<!-- CLASSIFY -->
+<section class="tab on" id="classify" hidden>
+  <div class="grid g2">
+    <div class="card">
+      <h2>Check a post</h2>
+      <p class="sub">Paste a tweet. The score updates as you type.</p>
+      <textarea id="txt">Forest fire near La Ronge Sask. Canada, residents asked to evacuate #wildfire</textarea>
+      <div class="examples">
+        <span class="chip" data-ex="Building collapsed on 5th street, people trapped under debris, need help now!!">🏚 First-hand report</span>
+        <span class="chip" data-ex="BREAKING: Flash floods hit Assam, 12 dead and thousands evacuated http://t.co/x">📰 News report</span>
+        <span class="chip" data-ex="This new song is fire 🔥🔥 the drop is a bomb lol">🎵 Metaphor</span>
+        <span class="chip" data-ex="My exam was a total disaster, I'm dead 😂">😂 Sarcasm</span>
+      </div>
+      <div class="ctl">
+        <div><label class="f" for="model">Model</label>
+          <select id="model"><option>Naive Bayes</option><option>Logistic Regression</option></select></div>
+        <div><label class="f" for="th">Alert threshold: <span id="thv"></span></label>
+          <input id="th" type="range" min="0.05" max="0.95" step="0.01">
+          <div class="thr"><span>more alerts</span><a href="#" id="rec">reset to recommended</a><span>fewer alerts</span></div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div id="verdict"></div>
+      <div class="gauge"><i id="gi"></i><span class="m" id="gm" data-l="threshold"></span></div>
+      <div class="kv"><span>P(real emergency)</span><b id="pv"></b></div>
+      <div class="sect">Text the model saw (after cleaning)</div>
+      <code class="cl" id="clean"></code>
+      <div class="sect">Words that moved the score</div>
+      <div class="words" id="words"></div>
+      <p class="sub" style="margin-top:12px">Red words push towards “emergency”, green words push away from it.</p>
+    </div>
+  </div>
+</section>
+
+<!-- BATCH -->
+<section class="tab" id="batch" hidden>
+  <div class="card">
+    <h2>Batch triage</h2>
+    <p class="sub">Paste one post per line, or drop a CSV that has a <b>text</b> column. Results are sorted by risk so verifiers start at the top. Nothing leaves your browser.</p>
+    <div class="grid g2">
+      <textarea id="bt" placeholder="One post per line…"></textarea>
+      <label class="drop" id="drop">📄 Drop a CSV here or click to choose<input type="file" id="file" accept=".csv,.txt" hidden></label>
+    </div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="bgo">Run triage</button><button class="btn ghost" id="bdl" disabled>Download results CSV</button><span id="bsum" class="sub" style="margin:0"></span></div>
+  </div>
+  <div class="card" style="margin-top:18px;overflow-x:auto"><table id="bres"><tbody><tr><td class="sub">No results yet.</td></tr></tbody></table></div>
+</section>
+
+<!-- TUNE -->
+<section class="tab" id="tune" hidden>
+  <div class="grid g4" id="kpis"></div>
+  <div class="grid g2" style="margin-top:18px">
+    <div class="card">
+      <h2>Fit the threshold to your verification team</h2>
+      <p class="sub">Every alert is checked by a person. Pick a threshold your team can keep up with.</p>
+      <div class="ctl">
+        <div><label class="f" for="vol">Posts with disaster keywords per day</label><input id="vol" type="number" value="1000" min="1"></div>
+        <div><label class="f" for="cap">Alerts your team can verify per day</label><input id="cap" type="number" value="500" min="1"></div>
+      </div>
+      <div id="capmsg"></div>
+      <p class="sub" style="margin-top:14px">Click any row in the table to try that threshold.</p>
+    </div>
+    <div class="card" style="overflow-x:auto">
+      <h2>Threshold table <span class="sub" id="tmodel"></span></h2>
+      <table id="tt"></table>
+    </div>
+  </div>
+</section>
+
+<!-- PERF -->
+<section class="tab" id="perf" hidden>
+  <div class="grid g2">
+    <div class="card"><h2>ROC curves</h2><p class="sub">Validation set, 1,523 tweets (20% held out, stratified).</p><img class="roc" src="roc_curves.png" alt="ROC curves for Naive Bayes and Logistic Regression"></div>
+    <div class="card"><h2>Model comparison</h2><p class="sub">At the recommended threshold for each model.</p><table id="cmp"></table>
+      <div class="note ok" id="why"></div></div>
+  </div>
+  <div class="card" style="margin-top:18px"><h2>Where the model goes wrong</h2><p class="sub" id="errsub"></p><div id="errs"></div></div>
+</section>
+
+<!-- ABOUT -->
+<section class="tab" id="about" hidden>
+  <div class="grid g2">
+    <div class="card prose">
+      <h2>How it works</h2>
+      <h3>1 · Cleaning</h3>
+      <p>Each post is HTML-unescaped, then URLs, @mentions and emojis are removed, “#wildfire” becomes “wildfire”, non-ASCII noise is dropped, and the text is lowercased with punctuation stripped.</p>
+      <h3>2 · Features (TF-IDF)</h3>
+      <p>The cleaned text is split into words and word pairs (“forest fire”). Each of the 6,000 known terms gets a weight: frequent in this post, rare across all posts = high weight. The vector is normalised to length 1.</p>
+      <h3>3 · Two classifiers</h3>
+      <ul><li><b>Naive Bayes</b> compares how likely the words are under “emergency” vs “not emergency”.</li>
+      <li><b>Logistic Regression</b> learns one weight per term, adds them up and squashes the total into a 0–1 probability.</li></ul>
+      <h3>4 · Recall-first threshold</h3>
+      <p>Missing a real emergency is far costlier than a verifier spending a minute dismissing a false alarm. So the threshold is lowered from 0.50 to the value that catches ≥85% of real disasters while keeping at least 60% of alerts genuine (the precision floor that prevents alert fatigue).</p>
+      <h3>5 · Runs in your browser</h3>
+      <p>The trained model was exported to <code>model.json</code>. This page loads it and runs the same maths in JavaScript, so there is no server and no post ever leaves your device. Scores match the Python model exactly.</p>
+    </div>
+    <div class="card prose">
+      <h2>Usage policy</h2>
+      <h3 style="color:var(--green)">Permitted</h3>
+      <ul><li>Ranking public posts for human verification of possible emergencies</li><li>Aggregate situational awareness during a declared disaster</li><li>Locating people asking for rescue, only to send help</li></ul>
+      <h3 style="color:var(--red)">Prohibited</h3>
+      <ul><li>Monitoring protests, rallies, activists, journalists or any individual</li><li>Watch-lists, profiling, or sharing outputs with police/intelligence for non-emergency use</li><li>Any automated action (dispatch, reporting, takedown) without a human</li><li>Re-training on “riot”, “unrest” or other political classes</li></ul>
+      <h3>Why</h3>
+      <p>Protest language overlaps with disaster language (“war zone”, “fire”, “chaos”). A small label change would turn this into a surveillance tool that chills free expression. Safeguards: fixed label set, 30-day deletion of handles, audit log of every query and threshold change, quarterly review, public transparency report.</p>
+      <div class="note bad">Decision support only. Every alert must be verified by a trained person before action.</div>
+    </div>
+  </div>
+</section>
+</main>
+<footer>Case Study 27 · Foundations of AI, ML &amp; DS + ML Model Building · Data: Kaggle “NLP with Disaster Tweets”</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let M, V, lastBatch = [];
+
+// ---- model (identical to Python pipeline) ----
+function clean(t){
+  t = t.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>')
+       .replace(/https?:\/\/\S+|www\.\S+/g,' ').replace(/@\w+/g,' ').replace(/#(\w+)/g,' $1 ')
+       .replace(/[^\x00-\x7F]/g,' ').toLowerCase().replace(/[^a-z0-9\s]/g,' ');
+  return t.replace(/\s+/g,' ').trim();
+}
+function vectorise(c){
+  const tok = c.match(/\b\w\w+\b/g) || [], grams = [...tok];
+  for (let i = 0; i < tok.length - 1; i++) grams.push(tok[i] + ' ' + tok[i+1]);
+  const tf = new Map();
+  for (const g of grams) if (V.has(g)) { const j = V.get(g); tf.set(j, (tf.get(j) || 0) + 1); }
+  const x = new Map(); let n = 0;
+  tf.forEach((cnt, j) => { const v = (1 + Math.log(cnt)) * M.idf[j]; x.set(j, v); n += v * v; });
+  n = Math.sqrt(n) || 1; x.forEach((v, j) => x.set(j, v / n));
+  return x;
+}
+function predict(text, model){
+  const c = clean(text), x = vectorise(c), contrib = [];
+  if (model === 'Logistic Regression') {
+    let z = M.lr.intercept;
+    x.forEach((v, j) => { const k = v * M.lr.coef[j]; z += k; contrib.push([M.vocab[j], k]); });
+    return { p: 1 / (1 + Math.exp(-z)), c, contrib };
+  }
+  let a = M.nb.prior[0], b = M.nb.prior[1];
+  x.forEach((v, j) => { a += v * M.nb.logp[0][j]; b += v * M.nb.logp[1][j]; contrib.push([M.vocab[j], v * (M.nb.logp[1][j] - M.nb.logp[0][j])]); });
+  const m = Math.max(a, b);
+  return { p: Math.exp(b - m) / (Math.exp(a - m) + Math.exp(b - m)), c, contrib };
+}
+
+// ---- state ----
+const sel = () => $('model').value, thr = () => +$('th').value;
+function rows(){ return M.thresholds.filter(r => r.model === sel()); }
+function nearest(){ return rows().reduce((a, r) => Math.abs(r.threshold - thr()) < Math.abs(a.threshold - thr()) ? r : a); }
+function setRec(){ $('th').value = M.summary[sel()].recommended.threshold; refresh(); }
+
+// ---- classify ----
+function runOne(){
+  const r = predict($('txt').value, sel()), t = thr(), hit = r.p >= t;
+  $('verdict').innerHTML = hit
+    ? `<div class="verdict alert"><div class="ic">⚠️</div><div><b>Alert: send to a verifier</b><span>Likely a real emergency. Confirm before acting.</span></div></div>`
+    : `<div class="verdict ok"><div class="ic">✓</div><div><b>No alert</b><span>Unlikely to be a real emergency at this threshold.</span></div></div>`;
+  $('gi').style.width = (r.p * 100) + '%';
+  $('gm').style.left = (t * 100) + '%'; $('gm').dataset.l = 'threshold ' + t.toFixed(2);
+  $('pv').textContent = (r.p * 100).toFixed(1) + '%';
+  $('clean').textContent = r.c || '(empty)';
+  const top = r.contrib.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 10);
+  $('words').innerHTML = top.length ? top.map(([w, k]) => `<span class="w ${k > 0 ? 'p' : 'n'}">${esc(w)} ${k > 0 ? '+' : '−'}${Math.abs(k).toFixed(2)}</span>`).join('') : '<span class="sub">No known words.</span>';
+}
+
+// ---- tune ----
+function runTune(){
+  const r = nearest(), all = rows(), vol = +$('vol').value || 1, cap = +$('cap').value || 0;
+  $('kpis').innerHTML = [
+    ['r', (r.recall * 100).toFixed(1) + '%', 'Real emergencies caught (recall)'],
+    ['', (r.precision * 100).toFixed(1) + '%', 'Alerts that are real (precision)'],
+    ['r', r.FN + ' / ' + (r.TP + r.FN), 'Emergencies missed (validation)'],
+    ['', Math.round(r.alerts_per_1000 * vol / 1000), 'Alerts per day to verify']
+  ].map(([c, b, s]) => `<div class="stat ${c}"><b>${b}</b><span>${s}</span></div>`).join('');
+  $('tmodel').textContent = '· ' + sel() + ' · threshold ' + thr().toFixed(2);
+  $('tt').innerHTML = '<thead><tr><th>Threshold</th><th>Recall</th><th>Precision</th><th>Missed</th><th>False alarms</th><th>Alerts / 1k</th></tr></thead><tbody>' +
+    all.map(x => `<tr data-t="${x.threshold}" class="${x === r ? 'sel' : ''}"><td>${x.threshold.toFixed(2)}</td><td>${x.recall.toFixed(3)}</td><td>${x.precision.toFixed(3)}</td><td>${x.FN}</td><td>${x.FP}</td><td>${x.alerts_per_1000}</td></tr>`).join('') + '</tbody>';
+  const need = r.alerts_per_1000 * vol / 1000;
+  const fit = all.filter(x => x.alerts_per_1000 * vol / 1000 <= cap && x.precision >= 0.6).sort((a, b) => b.recall - a.recall)[0];
+  $('capmsg').innerHTML = (need <= cap
+    ? `<div class="note ok">✓ ${Math.round(need)} alerts/day fits your capacity of ${cap}.`
+    : `<div class="note bad">✗ ${Math.round(need)} alerts/day is over your capacity of ${cap}.`) +
+    (fit ? ` Best fitting threshold: <b>${fit.threshold.toFixed(2)}</b> (catches ${(fit.recall * 100).toFixed(0)}% of emergencies, ${(fit.precision * 100).toFixed(0)}% of alerts real). <a href="#" id="usefit" data-t="${fit.threshold}">Use it</a>` : ' No threshold fits with ≥60% precision. Add verifiers.') + '</div>';
+}
+
+// ---- batch ----
+function parseCSV(txt){
+  const out = []; let r = [], f = '', q = false;
+  for (let i = 0; i < txt.length; i++) { const c = txt[i];
+    if (q) { if (c === '"' && txt[i+1] === '"') { f += '"'; i++; } else if (c === '"') q = false; else f += c; }
+    else if (c === '"') q = true; else if (c === ',') { r.push(f); f = ''; }
+    else if (c === '\n') { r.push(f); out.push(r); r = []; f = ''; } else if (c !== '\r') f += c; }
+  if (f || r.length) { r.push(f); out.push(r); }
+  return out;
+}
+function runBatch(lines){
+  const t = thr();
+  lastBatch = lines.filter(s => s && s.trim()).map(s => ({ s, p: predict(s, sel()).p })).sort((a, b) => b.p - a.p);
+  const n = lastBatch.filter(r => r.p >= t).length;
+  $('bsum').textContent = `${n} alerts out of ${lastBatch.length} posts · ${sel()} @ ${t.toFixed(2)}`;
+  $('bdl').disabled = !lastBatch.length;
+  $('bres').innerHTML = '<thead><tr><th>Risk</th><th>Decision</th><th style="text-align:left">Post</th></tr></thead><tbody>' +
+    lastBatch.slice(0, 1000).map(r => `<tr><td>${(r.p * 100).toFixed(1)}%</td><td><span class="tag ${r.p >= t ? 'a' : 'o'}">${r.p >= t ? 'ALERT' : '—'}</span></td><td>${esc(r.s)}</td></tr>`).join('') + '</tbody>';
+}
+function loadFile(f){
+  const fr = new FileReader();
+  fr.onload = () => { const rs = parseCSV(fr.result), i = rs[0] ? rs[0].indexOf('text') : -1;
+    runBatch(i < 0 ? fr.result.split('\n') : rs.slice(1).map(r => r[i] || '')); };
+  fr.readAsText(f);
+}
+
+// ---- perf ----
+function runPerf(){
+  const S = M.summary;
+  $('cmp').innerHTML = '<thead><tr><th>Model</th><th>AUC</th><th>Threshold</th><th>Recall</th><th>Precision</th></tr></thead><tbody>' +
+    Object.entries(S).map(([n, s]) => `<tr class="${n === M.deployed ? 'sel' : ''}"><td>${n}${n === M.deployed ? ' ★' : ''}</td><td>${s.auc.toFixed(3)}</td><td>${s.recommended.threshold.toFixed(2)}</td><td>${s.recommended.recall.toFixed(3)}</td><td>${s.recommended.precision.toFixed(3)}</td></tr>`).join('') + '</tbody>';
+  const d = S[M.deployed];
+  $('why').innerHTML = `<b>Deployed: ${M.deployed} @ ${d.recommended.threshold}.</b> Compared with the default 0.50 threshold, recall rises from ${(d['default_0.5'].recall * 100).toFixed(1)}% to ${(d.recommended.recall * 100).toFixed(1)}%, and precision falls from ${(d['default_0.5'].precision * 100).toFixed(1)}% to ${(d.recommended.precision * 100).toFixed(1)}%. That drop is the cost of missing fewer emergencies.`;
+  const E = M.errors || [], tot = E.reduce((a, e) => a + e.count, 0), mx = Math.max(...E.map(e => e.count), 1);
+  $('errsub').textContent = `${tot} validation errors, grouped by cause. Missed emergencies (FN) are the costliest.`;
+  $('errs').innerHTML = E.map(e => `<div class="bar2"><span>${e.type === 'FN' ? '🔴 Missed:' : '🟠 False alarm:'} ${esc(e.category)}</span><div style="width:${e.count / mx * 100}%;background:${e.type === 'FN' ? 'var(--red)' : 'var(--amber)'}"></div><b>${e.count}</b></div>`).join('');
+}
+
+// ---- wiring ----
+function refresh(){ $('thv').textContent = thr().toFixed(2); runOne(); runTune(); if (lastBatch.length) runBatch(lastBatch.map(r => r.s)); }
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === b.dataset.t));
+});
+document.querySelectorAll('[data-ex]').forEach(c => c.onclick = () => { $('txt').value = c.dataset.ex; runOne(); });
+$('txt').oninput = runOne; $('th').oninput = refresh; $('model').onchange = setRec;
+$('rec').onclick = e => { e.preventDefault(); setRec(); };
+$('vol').oninput = runTune; $('cap').oninput = runTune;
+$('tt').onclick = e => { const tr = e.target.closest('tr[data-t]'); if (tr) { $('th').value = tr.dataset.t; refresh(); } };
+$('capmsg').onclick = e => { if (e.target.id === 'usefit') { e.preventDefault(); $('th').value = e.target.dataset.t; refresh(); } };
+$('bgo').onclick = () => runBatch($('bt').value.split('\n'));
+$('file').onchange = e => e.target.files[0] && loadFile(e.target.files[0]);
+const dz = $('drop');
+dz.ondragover = e => { e.preventDefault(); dz.classList.add('hover'); };
+dz.ondragleave = () => dz.classList.remove('hover');
+dz.ondrop = e => { e.preventDefault(); dz.classList.remove('hover'); e.dataTransfer.files[0] && loadFile(e.dataTransfer.files[0]); };
+$('bdl').onclick = () => {
+  const csv = 'probability,alert,text\n' + lastBatch.map(r => `${r.p.toFixed(4)},${r.p >= thr() ? 1 : 0},"${r.s.replace(/"/g, '""')}"`).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'triage_results.csv'; a.click();
+};
+
+fetch('model.json').then(r => r.json()).then(m => {
+  M = m; V = new Map(M.vocab.map((w, i) => [w, i]));
+  $('loading').remove(); document.querySelectorAll('.tab').forEach(t => t.hidden = false);
+  $('mpill').textContent = `${M.vocab.length.toLocaleString()} terms · trained on 7,613 tweets`;
+  $('model').value = M.deployed; runPerf(); setRec();
+}).catch(err => { $('loading').textContent = 'Could not load model.json. Serve this folder over HTTP (e.g. Vercel or `python -m http.server`).'; console.error(err); });
+</script>
+</body>
+</html>

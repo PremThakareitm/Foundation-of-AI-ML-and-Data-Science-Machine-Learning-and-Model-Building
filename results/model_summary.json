@@ -1,0 +1,26 @@
+{
+  "Naive Bayes": {
+    "auc": 0.8704,
+    "default_0.5": {
+      "recall": 0.667,
+      "precision": 0.874
+    },
+    "recommended": {
+      "threshold": 0.24,
+      "recall": 0.855,
+      "precision": 0.689
+    }
+  },
+  "Logistic Regression": {
+    "auc": 0.8693,
+    "default_0.5": {
+      "recall": 0.777,
+      "precision": 0.763
+    },
+    "recommended": {
+      "threshold": 0.38,
+      "recall": 0.85,
+      "precision": 0.656
+    }
+  }
+}

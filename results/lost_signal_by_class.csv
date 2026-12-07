@@ -1,0 +1,3 @@
+target,n_url,n_mention,n_hashtag,n_emoji,n_excl,caps_ratio
+0,0.508,0.42,0.389,0.0,0.194,0.098
+1,0.77,0.272,0.502,0.0,0.101,0.102
