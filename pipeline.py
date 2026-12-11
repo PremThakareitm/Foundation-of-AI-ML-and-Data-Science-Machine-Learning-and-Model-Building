@@ -134,8 +134,6 @@ vec_f = TfidfVectorizer(ngram_range=(1, 2), min_df=2, max_features=6000, subline
 Af = vec_f.fit_transform(train.clean)
 nb_f = MultinomialNB(alpha=0.5).fit(Af, train.target)
 lr_f = LogisticRegression(C=0.5, class_weight="balanced", max_iter=2000).fit(Af, train.target)
-Tt = vec_f.transform(test.clean)
-pd.DataFrame({"id": test.id, "target": ((nb_f.predict_proba(Tt)[:, 1] + lr_f.predict_proba(Tt)[:, 1]) / 2 >= TH).astype(int)}).to_csv(f"{OUT}/submission.csv", index=False)
 vocab = vec_f.get_feature_names_out().tolist()
 # Evidence rule: a high-priority alert needs >= 1 disaster-leaning term seen in >= MIN_DF training tweets
 MIN_DF = 20
@@ -144,6 +142,7 @@ model = {"vocab": vocab, "idf": np.round(vec_f.idf_, 5).tolist(), "df": doc_freq
          "lr": {"coef": np.round(lr_f.coef_[0], 5).tolist(), "intercept": float(lr_f.intercept_[0])},
          "nb": {"logp": np.round(nb_f.feature_log_prob_, 5).tolist(), "prior": nb_f.class_log_prior_.tolist()},
          "summary": summary, "review_band": [TH, HI], "high": HI, "errors": counts.to_dict("records"), "deployed": DEPLOY, "threshold": TH, "thresholds": tt.to_dict("records")}
-json.dump(model, open(f"{OUT}/model.json", "w"), default=lambda o: o.item() if hasattr(o, "item") else str(o))
-import pickle; pickle.dump({"vec": vec_f, "nb": nb_f, "lr": lr_f, "deployed": DEPLOY, "threshold": TH, "high": HI, "min_df": MIN_DF}, open(f"{OUT}/model.pkl", "wb"))
+ROOT = os.path.dirname(os.path.abspath(__file__))  # model.json -> web/ (used by the app), model.pkl -> model/
+json.dump(model, open(os.path.join(ROOT, "web", "model.json"), "w"), default=lambda o: o.item() if hasattr(o, "item") else str(o))
+import pickle; pickle.dump({"vec": vec_f, "nb": nb_f, "lr": lr_f, "deployed": DEPLOY, "threshold": TH, "high": HI, "min_df": MIN_DF}, open(os.path.join(ROOT, "model", "model.pkl"), "wb"))
 print("done; threshold", TH)

@@ -30,13 +30,23 @@ At the default threshold of 0.50 the ensemble catches 69.4% of real disasters. A
 - **Exact browser match:** the JS cleaning now matches Python on all 10,908 train + test tweets, including emoji and garbled characters.
 - `tests/sanity_test.py`: 32 hand-written sentences, all passing.
 
+## Deliverables (from the problem statement)
+
+| Required | Where |
+|---|---|
+| Cleaning Notebook: rules and before/after samples | `notebooks/01_cleaning_notebook.ipynb` |
+| Model Notebook: two classifiers, ROC curves, threshold table | `notebooks/02_model_notebook.ipynb` |
+| Error Taxonomy: at least 30 errors grouped by cause | `reports/Error_Taxonomy.md`, `notebooks/03_error_analysis.ipynb` |
+| Usage Policy: permitted and prohibited uses | `reports/Usage_Policy.md` |
+| Presentation: five slides for the disaster cell | `reports/Presentation_Disaster_Cell.pptx` |
+
 ## Repository layout
 
 ```
 data/          Kaggle "NLP with Disaster Tweets" train.csv / test.csv
 notebooks/     01 cleaning · 02 models (NB + LR, ROC, threshold table) · 03 error analysis
 reports/       Error_Taxonomy.md · Usage_Policy.md · Presentation_Disaster_Cell.pptx
-results/       ROC curve, threshold table, error taxonomy CSVs, Kaggle submission
+results/       ROC curves, threshold table, cleaning samples, error taxonomy CSVs
 model/         model.pkl (scikit-learn TF-IDF + NB + LR)
 web/           static web app (index.html + model.json), deployed on Vercel
 tests/         sanity_test.py: 32 hand-written sentences the model must handle
@@ -47,8 +57,7 @@ pipeline.py    runs everything end to end and regenerates results/ and the model
 
 ```bash
 pip install -r requirements.txt
-python pipeline.py data results      # retrain, regenerate results
-cp results/model.pkl model/ && cp results/model.json web/
+python pipeline.py data results      # retrain; also writes model/model.pkl and web/model.json
 python tests/sanity_test.py          # 32 sanity sentences
 cd web && python -m http.server 8000 # open http://localhost:8000
 ```
