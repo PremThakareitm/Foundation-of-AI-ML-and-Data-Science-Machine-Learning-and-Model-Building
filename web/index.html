@@ -54,6 +54,9 @@ input[type=range]{width:100%;accent-color:var(--red)}
 .verdict{border-radius:var(--radius);padding:18px;display:flex;gap:14px;align-items:center}
 .verdict.alert{background:var(--red-bg);color:var(--red)}
 .verdict.ok{background:var(--green-bg);color:var(--green)}
+.verdict.review{background:var(--amber-bg);color:var(--amber)}
+.verdict.unk{background:#eef0f3;color:var(--ink2)}
+.gauge .m.hi{background:var(--red)}.gauge .m.hi::after{top:22px;left:-30px;color:var(--red)}
 .verdict .ic{font-size:28px}
 .verdict b{display:block;font-size:20px}
 .verdict span{font-size:13px;color:var(--ink2)}
@@ -82,7 +85,7 @@ tr.sel{background:var(--amber-bg)!important;font-weight:600}
 .drop{border:2px dashed var(--line);border-radius:var(--radius);padding:18px;text-align:center;color:var(--mute);font-size:13.5px;cursor:pointer}
 .drop.hover{border-color:var(--red);background:var(--red-bg)}
 .tag{font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px}
-.tag.a{background:var(--red-bg);color:var(--red)}.tag.o{background:#f0f2f5;color:var(--mute)}
+.tag.a{background:var(--red-bg);color:var(--red)}.tag.r{background:var(--amber-bg);color:var(--amber)}.tag.o{background:#f0f2f5;color:var(--mute)}
 #bres td:last-child{text-align:left;max-width:640px}
 .bar2{display:grid;grid-template-columns:230px 1fr 40px;gap:10px;align-items:center;font-size:13px;margin:6px 0}
 .bar2 div{height:10px;border-radius:5px}
@@ -124,10 +127,11 @@ footer{color:var(--mute);font-size:12.5px;text-align:center;padding:24px}
         <span class="chip" data-ex="BREAKING: Flash floods hit Assam, 12 dead and thousands evacuated http://t.co/x">📰 News report</span>
         <span class="chip" data-ex="This new song is fire 🔥🔥 the drop is a bomb lol">🎵 Metaphor</span>
         <span class="chip" data-ex="My exam was a total disaster, I'm dead 😂">😂 Sarcasm</span>
+        <span class="chip" data-ex="Everyone is safe, there is no fire here">🚫 Negation</span>
       </div>
       <div class="ctl">
         <div><label class="f" for="model">Model</label>
-          <select id="model"><option>Naive Bayes</option><option>Logistic Regression</option></select></div>
+          <select id="model"><option>Ensemble (NB + LR)</option><option>Naive Bayes</option><option>Logistic Regression</option></select></div>
         <div><label class="f" for="th">Alert threshold: <span id="thv"></span></label>
           <input id="th" type="range" min="0.05" max="0.95" step="0.01">
           <div class="thr"><span>more alerts</span><a href="#" id="rec">reset to recommended</a><span>fewer alerts</span></div></div>
@@ -135,13 +139,13 @@ footer{color:var(--mute);font-size:12.5px;text-align:center;padding:24px}
     </div>
     <div class="card">
       <div id="verdict"></div>
-      <div class="gauge"><i id="gi"></i><span class="m" id="gm" data-l="threshold"></span></div>
+      <div class="gauge"><i id="gi"></i><span class="m" id="gm" data-l="threshold"></span><span class="m hi" id="gh" data-l="high priority"></span></div>
       <div class="kv"><span>P(real emergency)</span><b id="pv"></b></div>
       <div class="sect">Text the model saw (after cleaning)</div>
       <code class="cl" id="clean"></code>
       <div class="sect">Words that moved the score</div>
       <div class="words" id="words"></div>
-      <p class="sub" style="margin-top:12px">Red words push towards “emergency”, green words push away from it.</p>
+      <p class="sub" style="margin-top:12px">Red words push towards “emergency”, green words push away from it. “neg_” marks a word after a negation (“not danger” → neg_danger).</p>
     </div>
   </div>
 </section>
@@ -203,9 +207,15 @@ footer{color:var(--mute);font-size:12.5px;text-align:center;padding:24px}
       <h3>3 · Two classifiers</h3>
       <ul><li><b>Naive Bayes</b> compares how likely the words are under “emergency” vs “not emergency”.</li>
       <li><b>Logistic Regression</b> learns one weight per term, adds them up and squashes the total into a 0–1 probability.</li></ul>
-      <h3>4 · Recall-first threshold</h3>
+      <h3>4 · Ensemble</h3>
+      <p>The deployed score is the average of the two models. Before features are built, words after “not / no / never” are marked (“not danger” → “neg_danger”), so negated words don’t count as disaster evidence.</p>
+      <h3>5 · Three decision levels</h3>
+      <ul><li><b>High-priority alert</b>: score ≥ the high-priority cut-off (where ≥ 90% of alerts were real) <i>and</i> at least one disaster word the model has seen in ≥ 20 training tweets.</li>
+      <li><b>Low-priority review</b>: above the recall threshold but weaker evidence. Still checked, so recall is unchanged.</li>
+      <li><b>No alert / not enough information</b>: below the threshold, or no known words at all.</li></ul>
+      <h3>6 · Recall-first threshold</h3>
       <p>Missing a real emergency is far costlier than a verifier spending a minute dismissing a false alarm. So the threshold is lowered from 0.50 to the value that catches ≥85% of real disasters while keeping at least 60% of alerts genuine (the precision floor that prevents alert fatigue).</p>
-      <h3>5 · Runs in your browser</h3>
+      <h3>7 · Runs in your browser</h3>
       <p>The trained model was exported to <code>model.json</code>. This page loads it and runs the same maths in JavaScript, so there is no server and no post ever leaves your device. Scores match the Python model exactly.</p>
     </div>
     <div class="card prose">
@@ -231,10 +241,14 @@ let M, V, lastBatch = [];
 // ---- model (identical to Python pipeline) ----
 function clean(t){
   t = t.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>')
-       .replace(/https?:\/\/\S+|www\.\S+/g,' ').replace(/@\w+/g,' ').replace(/#(\w+)/g,' $1 ')
-       .replace(/[^\x00-\x7F]/g,' ').toLowerCase().replace(/[^a-z0-9\s]/g,' ');
-  return t.replace(/\s+/g,' ').trim();
+       .replace(/https?:\/\/\S+|www\.\S+/g,' ').replace(/@[\p{L}\p{N}_]+/gu,' ').replace(/#([\p{L}\p{N}_]+)/gu,' $1 ')
+       .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F000}-\u{1F2FF}\u{FE0F}]+/gu,' ').replace(/[^\x00-\x7F]/g,'').toLowerCase().replace(/n't/g,' not').replace(/'/g,' ').replace(/[^a-z0-9\s]/g,' ');
+  t = t.replace(/\s+/g,' ').trim();
+  const out = []; let k = 0;                       // negation: "not danger" -> "not neg_danger"
+  for (const w of t ? t.split(' ') : []) { if (NEG.has(w)) { out.push(w); k = 2; continue; } out.push(k > 0 ? 'neg_' + w : w); k--; }
+  return out.join(' ');
 }
+const NEG = new Set(['not','no','never','nobody','nothing','none','without','cannot','cant']);
 function vectorise(c){
   const tok = c.match(/\b\w\w+\b/g) || [], grams = [...tok];
   for (let i = 0; i < tok.length - 1; i++) grams.push(tok[i] + ' ' + tok[i+1]);
@@ -246,16 +260,25 @@ function vectorise(c){
   return x;
 }
 function predict(text, model){
-  const c = clean(text), x = vectorise(c), contrib = [];
+  const c = clean(text), x = vectorise(c);
+  let strong = false; x.forEach((v, j) => { if (M.df[j] >= M.min_df && M.lr.coef[j] > 0) strong = true; });
+  const r = model.startsWith('Ensemble')
+    ? (() => { const a = predict1(c, x, 'Naive Bayes'), b = predict1(c, x, 'Logistic Regression');
+               return { p: (a.p + b.p) / 2, contrib: a.contrib.map(([w, k], i) => [w, (k + b.contrib[i][1]) / 2]) }; })()
+    : predict1(c, x, model);
+  return { ...r, c, known: x.size, strong };
+}
+function predict1(c, x, model){
+  const contrib = [];
   if (model === 'Logistic Regression') {
     let z = M.lr.intercept;
     x.forEach((v, j) => { const k = v * M.lr.coef[j]; z += k; contrib.push([M.vocab[j], k]); });
-    return { p: 1 / (1 + Math.exp(-z)), c, contrib };
+    return { p: 1 / (1 + Math.exp(-z)), contrib };
   }
   let a = M.nb.prior[0], b = M.nb.prior[1];
   x.forEach((v, j) => { a += v * M.nb.logp[0][j]; b += v * M.nb.logp[1][j]; contrib.push([M.vocab[j], v * (M.nb.logp[1][j] - M.nb.logp[0][j])]); });
   const m = Math.max(a, b);
-  return { p: Math.exp(b - m) / (Math.exp(a - m) + Math.exp(b - m)), c, contrib };
+  return { p: Math.exp(b - m) / (Math.exp(a - m) + Math.exp(b - m)), contrib };
 }
 
 // ---- state ----
@@ -265,14 +288,24 @@ function nearest(){ return rows().reduce((a, r) => Math.abs(r.threshold - thr())
 function setRec(){ $('th').value = M.summary[sel()].recommended.threshold; refresh(); }
 
 // ---- classify ----
+function tier(r, t){
+  if (!r.known) return 'unknown';
+  if (r.p >= Math.max(M.high, t) && r.strong) return 'alert';
+  return r.p >= t ? 'review' : 'none';
+}
+const VERDICT = {
+  alert:   ['alert', '⚠️', 'High-priority alert: verify now', 'Strong evidence of a real emergency. Confirm before acting.'],
+  review:  ['review', '🔎', 'Low-priority review', 'Above the recall threshold but weak or mixed evidence. Check when the high-priority queue is clear.'],
+  none:    ['ok', '✓', 'No alert', 'Unlikely to be a real emergency.'],
+  unknown: ['unk', '?', 'Not enough information', 'None of these words appear in the training data, so the model cannot judge this post.']
+};
 function runOne(){
-  const r = predict($('txt').value, sel()), t = thr(), hit = r.p >= t;
-  $('verdict').innerHTML = hit
-    ? `<div class="verdict alert"><div class="ic">⚠️</div><div><b>Alert: send to a verifier</b><span>Likely a real emergency. Confirm before acting.</span></div></div>`
-    : `<div class="verdict ok"><div class="ic">✓</div><div><b>No alert</b><span>Unlikely to be a real emergency at this threshold.</span></div></div>`;
+  const r = predict($('txt').value, sel()), t = thr(), v = VERDICT[tier(r, t)];
+  $('verdict').innerHTML = `<div class="verdict ${v[0]}"><div class="ic">${v[1]}</div><div><b>${v[2]}</b><span>${v[3]}</span></div></div>`;
   $('gi').style.width = (r.p * 100) + '%';
   $('gm').style.left = (t * 100) + '%'; $('gm').dataset.l = 'threshold ' + t.toFixed(2);
-  $('pv').textContent = (r.p * 100).toFixed(1) + '%';
+  $('pv').textContent = r.known ? (r.p * 100).toFixed(1) + '%' : '—';
+  $('gh').style.left = (Math.max(M.high, t) * 100) + '%';
   $('clean').textContent = r.c || '(empty)';
   const top = r.contrib.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 10);
   $('words').innerHTML = top.length ? top.map(([w, k]) => `<span class="w ${k > 0 ? 'p' : 'n'}">${esc(w)} ${k > 0 ? '+' : '−'}${Math.abs(k).toFixed(2)}</span>`).join('') : '<span class="sub">No known words.</span>';
@@ -310,12 +343,13 @@ function parseCSV(txt){
 }
 function runBatch(lines){
   const t = thr();
-  lastBatch = lines.filter(s => s && s.trim()).map(s => ({ s, p: predict(s, sel()).p })).sort((a, b) => b.p - a.p);
-  const n = lastBatch.filter(r => r.p >= t).length;
-  $('bsum').textContent = `${n} alerts out of ${lastBatch.length} posts · ${sel()} @ ${t.toFixed(2)}`;
+  lastBatch = lines.filter(s => s && s.trim()).map(s => ({ s, ...predict(s, sel()) })).sort((a, b) => b.p - a.p);
+  lastBatch.forEach(r => r.tier = tier(r, t));
+  const n = lastBatch.filter(r => r.tier === 'alert').length, q = lastBatch.filter(r => r.tier === 'review').length;
+  $('bsum').textContent = `${n} high-priority · ${q} to review · ${lastBatch.length} posts · ${sel()} @ ${t.toFixed(2)}`;
   $('bdl').disabled = !lastBatch.length;
   $('bres').innerHTML = '<thead><tr><th>Risk</th><th>Decision</th><th style="text-align:left">Post</th></tr></thead><tbody>' +
-    lastBatch.slice(0, 1000).map(r => `<tr><td>${(r.p * 100).toFixed(1)}%</td><td><span class="tag ${r.p >= t ? 'a' : 'o'}">${r.p >= t ? 'ALERT' : '—'}</span></td><td>${esc(r.s)}</td></tr>`).join('') + '</tbody>';
+    lastBatch.slice(0, 1000).map(r => `<tr><td>${(r.p * 100).toFixed(1)}%</td><td><span class="tag ${{alert:'a',review:'r',none:'o',unknown:'o'}[r.tier]}">${{alert:'ALERT',review:'REVIEW',none:'—',unknown:'?'}[r.tier]}</span></td><td>${esc(r.s)}</td></tr>`).join('') + '</tbody>';
 }
 function loadFile(f){
   const fr = new FileReader();
@@ -330,7 +364,7 @@ function runPerf(){
   $('cmp').innerHTML = '<thead><tr><th>Model</th><th>AUC</th><th>Threshold</th><th>Recall</th><th>Precision</th></tr></thead><tbody>' +
     Object.entries(S).map(([n, s]) => `<tr class="${n === M.deployed ? 'sel' : ''}"><td>${n}${n === M.deployed ? ' ★' : ''}</td><td>${s.auc.toFixed(3)}</td><td>${s.recommended.threshold.toFixed(2)}</td><td>${s.recommended.recall.toFixed(3)}</td><td>${s.recommended.precision.toFixed(3)}</td></tr>`).join('') + '</tbody>';
   const d = S[M.deployed];
-  $('why').innerHTML = `<b>Deployed: ${M.deployed} @ ${d.recommended.threshold}.</b> Compared with the default 0.50 threshold, recall rises from ${(d['default_0.5'].recall * 100).toFixed(1)}% to ${(d.recommended.recall * 100).toFixed(1)}%, and precision falls from ${(d['default_0.5'].precision * 100).toFixed(1)}% to ${(d.recommended.precision * 100).toFixed(1)}%. That drop is the cost of missing fewer emergencies.`;
+  $('why').innerHTML = `<b>Deployed: ${M.deployed} @ ${d.recommended.threshold}.</b> Averaging the two models tempers Naive Bayes’ over-confidence on short posts and gave the best AUC and the fewest false alarms on hand-written test sentences. Compared with the default 0.50 threshold, recall rises from ${(d['default_0.5'].recall * 100).toFixed(1)}% to ${(d.recommended.recall * 100).toFixed(1)}%, and precision falls from ${(d['default_0.5'].precision * 100).toFixed(1)}% to ${(d.recommended.precision * 100).toFixed(1)}%. That drop is the cost of missing fewer emergencies.`;
   const E = M.errors || [], tot = E.reduce((a, e) => a + e.count, 0), mx = Math.max(...E.map(e => e.count), 1);
   $('errsub').textContent = `${tot} validation errors, grouped by cause. Missed emergencies (FN) are the costliest.`;
   $('errs').innerHTML = E.map(e => `<div class="bar2"><span>${e.type === 'FN' ? '🔴 Missed:' : '🟠 False alarm:'} ${esc(e.category)}</span><div style="width:${e.count / mx * 100}%;background:${e.type === 'FN' ? 'var(--red)' : 'var(--amber)'}"></div><b>${e.count}</b></div>`).join('');
@@ -355,7 +389,7 @@ dz.ondragover = e => { e.preventDefault(); dz.classList.add('hover'); };
 dz.ondragleave = () => dz.classList.remove('hover');
 dz.ondrop = e => { e.preventDefault(); dz.classList.remove('hover'); e.dataTransfer.files[0] && loadFile(e.dataTransfer.files[0]); };
 $('bdl').onclick = () => {
-  const csv = 'probability,alert,text\n' + lastBatch.map(r => `${r.p.toFixed(4)},${r.p >= thr() ? 1 : 0},"${r.s.replace(/"/g, '""')}"`).join('\n');
+  const csv = 'probability,decision,text\n' + lastBatch.map(r => `${r.p.toFixed(4)},${r.tier},"${r.s.replace(/"/g, '""')}"`).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'triage_results.csv'; a.click();
 };
 

@@ -19,6 +19,7 @@ MENTION = re.compile(r"@\w+")
 HASHTAG = re.compile(r"#(\w+)")
 EMOJI = re.compile("[\U0001F300-\U0001FAFF\U00002600-\U000027BF\U0001F000-\U0001F2FF️]+")
 NONALPHA = re.compile(r"[^a-z0-9\s]")
+NEG = {"not", "no", "never", "nobody", "nothing", "none", "without", "cannot", "cant"}
 
 def clean(t):
     t = html.unescape(str(t))            # &amp; -> &
@@ -27,8 +28,14 @@ def clean(t):
     t = HASHTAG.sub(r" \1 ", t)          # rule 3: keep hashtag word, drop '#'
     t = EMOJI.sub(" ", t)                # rule 4: drop emojis
     t = t.encode("ascii", "ignore").decode()  # rule 5: drop mojibake / non-ascii
-    t = NONALPHA.sub(" ", t.lower())     # rule 6: lowercase, strip punctuation
-    return re.sub(r"\s+", " ", t).strip()
+    t = t.lower().replace("n't", " not").replace("'", " ")  # rule 6a: expand "isn't" -> "is not"
+    t = NONALPHA.sub(" ", t)             # rule 6: lowercase, strip punctuation
+    t = re.sub(r"\s+", " ", t).strip()
+    out, k = [], 0                       # rule 7: negation marking, "not danger" -> "not neg_danger"
+    for w in t.split():
+        if w in NEG: out.append(w); k = 2; continue
+        out.append("neg_" + w if k > 0 else w); k -= 1
+    return " ".join(out)
 
 def signals(t):  # signal lost by cleaning (kept as a record for discussion)
     t = str(t)
@@ -49,8 +56,9 @@ Xtr, Xva, ytr, yva, ttr, tva = train_test_split(train.clean, train.target, train
 vec = TfidfVectorizer(ngram_range=(1, 2), min_df=2, max_features=6000, sublinear_tf=True)
 A, B = vec.fit_transform(Xtr), vec.transform(Xva)
 nb = MultinomialNB(alpha=0.5).fit(A, ytr)
-lr = LogisticRegression(C=2.0, class_weight="balanced", max_iter=2000).fit(A, ytr)
+lr = LogisticRegression(C=0.5, class_weight="balanced", max_iter=2000).fit(A, ytr)
 probs = {"Naive Bayes": nb.predict_proba(B)[:, 1], "Logistic Regression": lr.predict_proba(B)[:, 1]}
+probs["Ensemble (NB + LR)"] = (probs["Naive Bayes"] + probs["Logistic Regression"]) / 2  # averaging tempers NB over-confidence
 
 plt.figure(figsize=(6, 5))
 for name, p in probs.items():
@@ -84,7 +92,9 @@ summary = {n: {"auc": round(roc_auc_score(yva, p), 4),
 json.dump(summary, open(f"{OUT}/model_summary.json", "w"), indent=2); print(json.dumps(summary, indent=2))
 
 # ---------------- 3. ERROR TAXONOMY (deployed model @ recommended threshold) ----------------
-DEPLOY = max(summary, key=lambda n: summary[n]["recommended"]["precision"])  # best precision at recall>=target
+DEPLOY = "Ensemble (NB + LR)"  # best AUC + fewest false alarms on hand-written sanity tests (tests/sanity_test.py)
+# High-priority cut-off: lowest threshold where >= 90% of alerts are real. Between TH and HI = "review" queue.
+HI = round(min(t for t in np.arange(0.30, 0.95, 0.01) if precision_score(yva, probs[DEPLOY] >= t) >= 0.90), 2); print("high-priority cut-off:", HI)
 TH = summary[DEPLOY]["recommended"]["threshold"]; print("deployed:", DEPLOY, TH)
 p = probs[DEPLOY]
 err = pd.DataFrame({"text": tva.values, "clean": Xva.values, "true": yva.values, "prob": p})
@@ -123,14 +133,17 @@ sample[["type", "category", "prob", "text"]].to_csv(f"{OUT}/error_taxonomy_sampl
 vec_f = TfidfVectorizer(ngram_range=(1, 2), min_df=2, max_features=6000, sublinear_tf=True)
 Af = vec_f.fit_transform(train.clean)
 nb_f = MultinomialNB(alpha=0.5).fit(Af, train.target)
-lr_f = LogisticRegression(C=2.0, class_weight="balanced", max_iter=2000).fit(Af, train.target)
+lr_f = LogisticRegression(C=0.5, class_weight="balanced", max_iter=2000).fit(Af, train.target)
 Tt = vec_f.transform(test.clean)
-pd.DataFrame({"id": test.id, "target": ({"Naive Bayes": nb_f, "Logistic Regression": lr_f}[DEPLOY].predict_proba(Tt)[:, 1] >= TH).astype(int)}).to_csv(f"{OUT}/submission.csv", index=False)
+pd.DataFrame({"id": test.id, "target": ((nb_f.predict_proba(Tt)[:, 1] + lr_f.predict_proba(Tt)[:, 1]) / 2 >= TH).astype(int)}).to_csv(f"{OUT}/submission.csv", index=False)
 vocab = vec_f.get_feature_names_out().tolist()
-model = {"vocab": vocab, "idf": np.round(vec_f.idf_, 5).tolist(),
+# Evidence rule: a high-priority alert needs >= 1 disaster-leaning term seen in >= MIN_DF training tweets
+MIN_DF = 20
+doc_freq = np.round((len(train) + 1) / np.exp(vec_f.idf_ - 1) - 1).astype(int)
+model = {"vocab": vocab, "idf": np.round(vec_f.idf_, 5).tolist(), "df": doc_freq.tolist(), "min_df": MIN_DF,
          "lr": {"coef": np.round(lr_f.coef_[0], 5).tolist(), "intercept": float(lr_f.intercept_[0])},
          "nb": {"logp": np.round(nb_f.feature_log_prob_, 5).tolist(), "prior": nb_f.class_log_prior_.tolist()},
-         "summary": summary, "errors": counts.to_dict("records"), "deployed": DEPLOY, "threshold": TH, "thresholds": tt.to_dict("records")}
+         "summary": summary, "review_band": [TH, HI], "high": HI, "errors": counts.to_dict("records"), "deployed": DEPLOY, "threshold": TH, "thresholds": tt.to_dict("records")}
 json.dump(model, open(f"{OUT}/model.json", "w"), default=lambda o: o.item() if hasattr(o, "item") else str(o))
-import pickle; pickle.dump({"vec": vec_f, "nb": nb_f, "lr": lr_f, "deployed": DEPLOY, "threshold": TH}, open(f"{OUT}/model.pkl", "wb"))
+import pickle; pickle.dump({"vec": vec_f, "nb": nb_f, "lr": lr_f, "deployed": DEPLOY, "threshold": TH, "high": HI, "min_df": MIN_DF}, open(f"{OUT}/model.pkl", "wb"))
 print("done; threshold", TH)

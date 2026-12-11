@@ -1,26 +1,38 @@
 {
   "Naive Bayes": {
-    "auc": 0.8704,
+    "auc": 0.8702,
     "default_0.5": {
-      "recall": 0.667,
-      "precision": 0.874
+      "recall": 0.662,
+      "precision": 0.864
     },
     "recommended": {
-      "threshold": 0.24,
-      "recall": 0.855,
-      "precision": 0.689
+      "threshold": 0.25,
+      "recall": 0.853,
+      "precision": 0.698
     }
   },
   "Logistic Regression": {
-    "auc": 0.8693,
+    "auc": 0.865,
     "default_0.5": {
-      "recall": 0.777,
-      "precision": 0.763
+      "recall": 0.763,
+      "precision": 0.756
     },
     "recommended": {
-      "threshold": 0.38,
-      "recall": 0.85,
-      "precision": 0.656
+      "threshold": 0.43,
+      "recall": 0.853,
+      "precision": 0.664
+    }
+  },
+  "Ensemble (NB + LR)": {
+    "auc": 0.8722,
+    "default_0.5": {
+      "recall": 0.694,
+      "precision": 0.836
+    },
+    "recommended": {
+      "threshold": 0.33,
+      "recall": 0.859,
+      "precision": 0.675
     }
   }
 }
